@@ -1,6 +1,6 @@
 # 022 — Remove the UniCL USDC/WETH 0.01% strategy and reweight the remainder
 
-**Status:** 📝 **Proposed** — submitted on 2026-12-06 at DAO Safe nonce 32 with 2 of 3 confirmations. The timelock operation is **Unset**. [Safe transaction](https://app.safe.global/transactions/tx?safe=eth%3A0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9&id=multisig_0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9_0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5)
+**Status:** ⏳ **Scheduled on mainnet** — DAO Safe nonce 32 executed with 3 of 3 confirmations on 2026-12-06 15:01:23 UTC. The timelock is **Waiting** and can execute from **2026-12-08 15:01:23 UTC**. [Scheduling transaction](https://etherscan.io/tx/0x73acd64bffadb6debba3e0f7b45b4a5ef87667f2c249db66ab4dea90bf6e47f6) · [Safe transaction](https://app.safe.global/transactions/tx?safe=eth%3A0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9&id=multisig_0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9_0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5)
 
 **Operation id:** `0x7a8f3236a1f877bedfb89c2ca6d198227559a251b2cafa7a30b15f323854e330` — independently computed from the queued bytes and reproduced by the mainnet timelock.
 
@@ -62,7 +62,7 @@ was also `Done`, leaving the three strategies listed above. The queued payload u
 
 ## Verification performed
 
-Mainnet state pinned at [block 26,571,744](https://etherscan.io/block/26571744) on 2026-12-06.
+Pre-schedule mainnet state pinned at [block 26,571,744](https://etherscan.io/block/26571744) on 2026-12-06.
 The Safe reported nonce 32 and threshold 3, and the timelock reported a 48-hour minimum and
 operation state `0` (Unset). The Safe contract reproduced the Safe transaction hash.
 The raw schedule export matches the Safe Transaction Service bytes. Fresh ABI encoding of the
@@ -96,11 +96,27 @@ With `ETHEREUM_RPC_URL` set to a mainnet RPC endpoint, run the existing suite fr
 MAINNET_RPC_URL="$ETHEREUM_RPC_URL" MAINNET_FORK_BLOCK=26571744 forge test --match-path 'test/fork/*'
 ```
 
+## On-chain schedule
+
+| Field | Verified value |
+|---|---|
+| Ethereum transaction | [`0x73acd64bffadb6debba3e0f7b45b4a5ef87667f2c249db66ab4dea90bf6e47f6`](https://etherscan.io/tx/0x73acd64bffadb6debba3e0f7b45b4a5ef87667f2c249db66ab4dea90bf6e47f6) |
+| Safe nonce and confirmations | 32, 3 of 3 |
+| Block | [26,571,919](https://etherscan.io/block/26571919) |
+| Scheduled at | 2026-12-06 15:01:23 UTC |
+| Executable from | 2026-12-08 15:01:23 UTC |
+| `getTimestamp(operationId)` | `1796742083` |
+| `getOperationState(operationId)` | `1` (Waiting) |
+
+The Safe's on-chain `execTransaction` contains the exact timelock calldata in
+[`01-schedule-raw.json`](01-schedule-raw.json). The receipt contains the Safe's
+`ExecutionSuccess`, five `CallScheduled` events for this operation, and one `CallSalt`
+with the recorded salt.
+
 ## Cancelling
 
-While the transaction is in the Safe queue, the DAO Safe can replace it with a rejection at
-nonce 32. Once the operation is scheduled, the DAO Safe or the Security Safe can call
-`Timelock.cancel(operationId)` while it is Waiting or Ready.
+The DAO Safe or the Security Safe can call `Timelock.cancel(operationId)` while the operation
+is Waiting or Ready.
 
 ## Risks
 
@@ -114,5 +130,5 @@ and stays Ready. If the strategy was already paused, review or cancel the pendin
 
 Reconstructed from the [Safe Transaction Service](https://api.safe.global/tx-service/eth/api/v1/multisig-transactions/0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5/)
 and the on-chain state at the validation block. The Safe service reports submission at
-2026-12-06 06:39 UTC and two confirmations at the time of review. The queued payload is the
-source of truth for the calldata, salt, and predecessor.
+2026-12-06 06:39 UTC and three confirmations before Safe nonce 32 executed. The mined Safe
+transaction confirms the calldata, salt, and predecessor recorded here.
