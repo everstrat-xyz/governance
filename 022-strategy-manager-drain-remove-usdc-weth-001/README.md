@@ -1,0 +1,118 @@
+# 022 — Remove the UniCL USDC/WETH 0.01% strategy and reweight the remainder
+
+**Status:** 📝 **Proposed** — submitted on 2026-12-06 at DAO Safe nonce 32 with 2 of 3 confirmations. The timelock operation is **Unset**. [Safe transaction](https://app.safe.global/transactions/tx?safe=eth%3A0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9&id=multisig_0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9_0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5)
+
+**Operation id:** `0x7a8f3236a1f877bedfb89c2ca6d198227559a251b2cafa7a30b15f323854e330` — independently computed from the queued bytes and reproduced by the mainnet timelock.
+
+## What it changes
+
+The DAO Safe schedules one five-call batch on the 48-hour timelock. The Controller withdraws
+from the UniCL v2 USDC/WETH 0.01% strategy twice, then the batch pauses and deregisters that
+strategy. The withdrawn ETH goes to the Controller and is available to the keeper's usual
+`DepositExcess` path. The withdrawals cap the maximum request at the strategy's withdrawable
+NAV at execution time and settle any pending performance fee.
+
+The final call sets both deposit and withdrawal weights for the two remaining strategies.
+
+| UniCL v2 strategy | Address | Deposit / withdrawal before | Deposit / withdrawal after |
+|---|---|---|---|
+| USDC/WETH 0.01% | `0x63B68CC99991429CA8a808125e446990Ae7fe669` | 15 / 15 | Deregistered |
+| USDC/WETH 0.3% | `0xfbcC73fA67F50D38FB318991C6CAbD5A6f64014A` | 40 / 40 | 47 / 47 |
+| WETH/USDT 0.3% | `0xE80bfd65A55855ead8Cb5f7040031426CB718Cc5` | 45 / 45 | 53 / 53 |
+
+## Why
+
+Inferred from the payload, pending the proposer's notes. The batch retires the 0.01% USDC/WETH
+position and leaves the remaining allocation close to the existing 40:45 ratio. Normalizing
+40 and 45 to a total of 100 gives 47.06 and 52.94 before rounding.
+
+The second withdrawal follows [020](../020-strategy-manager-drain-remove-unicl-v1-strategies/).
+The pause and force-removal sequence follows [021](../021-strategy-manager-drain-remove-uni-weth-strategy/).
+The fifth call applies the new weights atomically with the removal.
+
+## Transactions
+
+The DAO Safe calls `Timelock.scheduleBatch` (`0x8f2a0bb0`) with zero ETH. The timelock later
+uses `executeBatch` (`0xe38335e5`) for the same ordered calls. `S` is the USDC/WETH 0.01%
+strategy in the table above.
+
+| # | Target | Value | Call | Selector |
+|---|---|---:|---|---|
+| 0 | Controller `0x9097868dcbda5a630729015DE1ddeCd66d74052c` | 0 | `withdrawFromStrategy(S, type(uint256).max)` | `0xb53d0958` |
+| 1 | Controller `0x9097868dcbda5a630729015DE1ddeCd66d74052c` | 0 | `withdrawFromStrategy(S, type(uint256).max)` | `0xb53d0958` |
+| 2 | UniCLStrat `0x63B68CC99991429CA8a808125e446990Ae7fe669` | 0 | `pause()` | `0x8456cb59` |
+| 3 | StrategyManager `0x94916ab93C669E7c734f844dB019Ce9449a3b5C9` | 0 | `forceRemoveStrategy(S)` | `0x428ea195` |
+| 4 | StrategyManager `0x94916ab93C669E7c734f844dB019Ce9449a3b5C9` | 0 | `setStrategyWeights([0xfbcC…014A, 0xE80b…Cc5], [47, 53], [47, 53])` | `0xd19a58dc` |
+
+### Parameters
+
+| Name | Value |
+|---|---|
+| Safe transaction hash | `0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5` |
+| Timelock | `0xF0911198Ef0a4b4234546fa5F50d6d1D45091774` |
+| Safe operation | `0` (Call) |
+| Delay | `172800` seconds (48 hours) |
+| Predecessor | `0x0000000000000000000000000000000000000000000000000000000000000000` |
+| Salt | `0x0b51f7f7db2a82e71bd969945002a097be5ab75959c92eb12be29058f3af19ff` — copied from the queued transaction. Its preimage is unconfirmed. |
+
+[018](../018-controller-upgrade-v1.1.0/) grants the timelock access to the Controller withdrawal
+and [019](../019-strategy-manager-register-unicl-v2-strategies/) registers the three strategies.
+Both operations were `Done` on the validation block. [021](../021-strategy-manager-drain-remove-uni-weth-strategy/)
+was also `Done`, leaving the three strategies listed above. The queued payload uses a zero predecessor.
+
+## Verification performed
+
+Mainnet state pinned at [block 26,571,744](https://etherscan.io/block/26571744) on 2026-12-06.
+The Safe reported nonce 32 and threshold 3, and the timelock reported a 48-hour minimum and
+operation state `0` (Unset). The Safe contract reproduced the Safe transaction hash.
+The raw schedule export matches the Safe Transaction Service bytes. Fresh ABI encoding of the
+structured schedule matches the raw schedule. Encoding the same batch fields without the delay
+reproduces the raw execution export and the local operation id.
+
+All five proposal-specific Foundry fork checks passed:
+
+| Check | Result |
+|---|---|
+| Exact 48-hour schedule, sent as the DAO Safe | Five `CallScheduled` events for the documented operation id. State changed from Unset to Waiting and became Ready at the scheduled timestamp. An early execution reverted with `TimelockUnexpectedOperationState` (`0x5ead8eb5`, expected state mask `0x04`). The scheduling call used 61,343 gas measured in the test. |
+| Exact execution payload, sent as an unprivileged EOA once Ready on the fork | Five `CallExecuted` events. State became Done, the Controller received **1.080449057796457899 ETH**, and the removed strategy was paused and deregistered with zero reported NAV, ETH, USDC, and WETH. Both weights were 47 for USDC/WETH 0.3% and 53 for WETH/USDT 0.3%. The execution call used 1,911,868 gas measured in the test. Re-execution and re-scheduling both reverted with `0x5ead8eb5`. |
+| Target already paused by the Security Safe | Execution reverted with `EnforcedPause()` (`0xd93c0665`). The operation stayed Ready, the strategy stayed registered, and the other weights remained 40 and 45. |
+| Direct withdrawal from an unprivileged EOA | Reverted with `RegistryClientCallerHasNoneOfRoles` (`0x958c6bdf`). |
+| Cancellation from the Security Safe | Returned the scheduled operation to Unset. |
+
+The fork checked the exact 48-hour schedule separately from execution. The execution test set
+the local fork's minimum delay to zero and changed only the scheduling delay word to zero,
+keeping the same operation id and exact execution bytes while retaining fresh oracle data.
+The gas measurements are for the timelock calls in Foundry and exclude Safe overhead.
+
+The unchanged contracts fork suite returned **35 passed, 1 failed, 0 skipped** at the pinned block
+and again at the chain tip. Both full-round-trip withdrawal tests passed. The existing
+`UniCLStratUSDTForkTest.test_Fork_Withdraw_PartialSendsExactETHToReceiver` reverted with
+`ConverterSwapFailed()`. At the pinned block, the trace showed the test's exact-output swap
+requesting **132.956296 USDT** against **130.963793 USDT** of approved input. The proposal drains USDC/WETH and only changes the weights for WETH/USDT.
+
+With `ETHEREUM_RPC_URL` set to a mainnet RPC endpoint, run the existing suite from the contracts repo.
+
+```sh
+MAINNET_RPC_URL="$ETHEREUM_RPC_URL" MAINNET_FORK_BLOCK=26571744 forge test --match-path 'test/fork/*'
+```
+
+## Cancelling
+
+While the transaction is in the Safe queue, the DAO Safe can replace it with a rejection at
+nonce 32. Once the operation is scheduled, the DAO Safe or the Security Safe can call
+`Timelock.cancel(operationId)` while it is Waiting or Ready.
+
+## Risks
+
+`forceRemoveStrategy` can deregister a strategy with residual inventory. The fork produced no
+residue, and market conditions at execution can change the unwind. Replay the full batch close to
+execution and check that the strategy is unpaused beforehand, the Controller receives the proceeds,
+and the removal leaves no material NAV or token balance. A failed batch rolls back all five calls
+and stays Ready. If the strategy was already paused, review or cancel the pending operation.
+
+## Provenance
+
+Reconstructed from the [Safe Transaction Service](https://api.safe.global/tx-service/eth/api/v1/multisig-transactions/0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5/)
+and the on-chain state at the validation block. The Safe service reports submission at
+2026-12-06 06:39 UTC and two confirmations at the time of review. The queued payload is the
+source of truth for the calldata, salt, and predecessor.
