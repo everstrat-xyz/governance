@@ -1,6 +1,14 @@
 # 022 — Remove the UniCL USDC/WETH 0.01% strategy and reweight the remainder
 
-**Status:** ⏳ **Scheduled on mainnet** — DAO Safe nonce 32 executed with 3 of 3 confirmations on 2026-12-06 15:01:23 UTC. The timelock is **Waiting** and can execute from **2026-12-08 15:01:23 UTC**. [Scheduling transaction](https://etherscan.io/tx/0x73acd64bffadb6debba3e0f7b45b4a5ef87667f2c249db66ab4dea90bf6e47f6) · [Safe transaction](https://app.safe.global/transactions/tx?safe=eth%3A0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9&id=multisig_0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9_0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5)
+**Status:** ✅ **Executed** — operation `Done` in
+[this transaction](https://etherscan.io/tx/0x76df89e108ac7d2db7f374d52daabe083c3888cf6e834bb91fca29eb6028e02f)
+at block **26,605,134** (2026-12-11). One earlier send
+([`0xe76e273c…15b5`](https://etherscan.io/tx/0xe76e273c3b09ae78ff6dee676f5a9ef4b1aee8ca44a8dad3736a4e7b8e7f15b5))
+reverted out of gas — `FailedCall()`, the `setStrategyWeights` tail starved with a 3,185,282 limit —
+and rolled back cleanly, leaving the operation `Ready`; the resend landed. Scheduled by DAO Safe
+nonce 32 with 3 of 3 confirmations on 2026-12-06 15:01:23 UTC
+([scheduling transaction](https://etherscan.io/tx/0x73acd64bffadb6debba3e0f7b45b4a5ef87667f2c249db66ab4dea90bf6e47f6) ·
+[Safe transaction](https://app.safe.global/transactions/tx?safe=eth%3A0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9&id=multisig_0x1780C78eB50cD28dC349CEA8452eD1F7206D8fF9_0x9f1381e57cb6c1d0571fd11488ea3fbc228d7c3f8abd9234d843ad65d84d5de5)).
 
 **Operation id:** `0x7a8f3236a1f877bedfb89c2ca6d198227559a251b2cafa7a30b15f323854e330` — independently computed from the queued bytes and reproduced by the mainnet timelock.
 
@@ -112,6 +120,27 @@ The Safe's on-chain `execTransaction` contains the exact timelock calldata in
 [`01-schedule-raw.json`](01-schedule-raw.json). The receipt contains the Safe's
 `ExecutionSuccess`, five `CallScheduled` events for this operation, and one `CallSalt`
 with the recorded salt.
+
+## Execution
+
+Executed 2026-12-11 at block **26,605,134** in
+[`0x76df89e1…e02f`](https://etherscan.io/tx/0x76df89e108ac7d2db7f374d52daabe083c3888cf6e834bb91fca29eb6028e02f),
+gas used 2,527,068. Post-execution reads:
+
+| Read | Result |
+|---|---|
+| `getOperationState(operationId)` | `3` — **Done** |
+| `StrategyManager.strategyCount()` | `2` |
+| `isStrategyRegistered(0x63B6…e669)` | `false` |
+| `paused()` on the removed strategy | `true` |
+| deposit / withdrawal weights, `0xfbcC…014A` and `0xE80b…Cc5` | `47 / 47` and `53 / 53` |
+| Controller ETH | `0.0924` → `1.175968 ETH` (+`1.0835`) |
+| Removed strategy holdings | `0 ETH`, `0 USDC`, `0.0000000635 WETH` dust (inside `MAX_NAV_RESIDUE` = 10) |
+
+The first send used the estimate-derived limit (3,185,282) and reverted out of gas in the fifth
+call; because a failed batch reverts atomically, nothing was applied and the operation stayed
+`Ready`. The resend needed less gas (2.53 M), so the shortfall was marginal headroom, not a fixed
+cost. Do not reuse the estimate as a limit for this batch.
 
 ## Cancelling
 
